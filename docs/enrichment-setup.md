@@ -11,9 +11,9 @@ follows their plan tier:
 
 | Base plan | Add-on price | Included credits | Env var (price id) | Env var overrides |
 |---|---|---|---|---|
-| Starter (incl. 3/6-month) | **$10**/mo | **50**/month | `PADDLE_ENRICHMENT_PRICE_STARTER` | `ENRICHMENT_PRICE_STARTER`, `ENRICHMENT_MONTHLY_CREDITS_STARTER` |
-| Pro (incl. 3/6-month) | **$20**/mo | **100**/month | `PADDLE_ENRICHMENT_PRICE_PRO` | `ENRICHMENT_PRICE_PRO`, `ENRICHMENT_MONTHLY_CREDITS_PRO` |
-| Agency (incl. 3/6-month) | **$30**/mo | **200**/month | `PADDLE_ENRICHMENT_PRICE_AGENCY` | `ENRICHMENT_PRICE_AGENCY`, `ENRICHMENT_MONTHLY_CREDITS_AGENCY` |
+| Starter | **$10**/mo | **50**/month | `PADDLE_ENRICHMENT_PRICE_STARTER` | `ENRICHMENT_PRICE_STARTER`, `ENRICHMENT_MONTHLY_CREDITS_STARTER` |
+| Pro | **$20**/mo | **100**/month | `PADDLE_ENRICHMENT_PRICE_PRO` | `ENRICHMENT_PRICE_PRO`, `ENRICHMENT_MONTHLY_CREDITS_PRO` |
+| Agency | **$30**/mo | **200**/month | `PADDLE_ENRICHMENT_PRICE_AGENCY` | `ENRICHMENT_PRICE_AGENCY`, `ENRICHMENT_MONTHLY_CREDITS_AGENCY` |
 | Free | not available | — | — | — |
 
 The granted tier decides both the price and the allowance, and is derived

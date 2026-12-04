@@ -45,6 +45,23 @@ export const PLANS = {
       "Future email automation access"
     ]
   },
+  agency: {
+    id: "agency",
+    name: "Agency",
+    priceMonth: 99,
+    leadsPerDay: 1000,
+    features: [
+      "1000 leads per day",
+      "Priority scraping queue",
+      "Bulk CSV export",
+      "Campaign history",
+      "Priority support"
+    ]
+  },
+  /*
+    Legacy prepaid plans. No longer offered in the public pricing section, but
+    kept here so existing 3- and 6-month subscribers keep their entitlements.
+  */
   starter3: {
     id: "starter3",
     name: "Starter (3 Months)",
@@ -107,19 +124,6 @@ export const PLANS = {
       "Bulk CSV export",
       "Campaign history",
       "Future email automation access"
-    ]
-  },
-  agency: {
-    id: "agency",
-    name: "Agency",
-    priceMonth: 99,
-    leadsPerDay: 1000,
-    features: [
-      "1000 leads per day",
-      "Priority scraping queue",
-      "Bulk CSV export",
-      "Campaign history",
-      "Priority support"
     ]
   },
   agency3: {
@@ -295,8 +299,15 @@ function signupHref(planId, cycle) {
   Public catalogue used by the landing page and checkout. Every number here is
   calculated by getPlanPrice() - the browser only renders what this returns.
 */
+/*
+  Cycles offered in the public pricing section. The 3- and 6-month prepay
+  options were removed from sale; PLAN_CYCLES still knows about them so
+  existing subscribers and admin views continue to render correctly.
+*/
+export const OFFERED_CYCLES = ["monthly", "yearly"];
+
 export function planCatalog() {
-  const cycles = Object.keys(PLAN_CYCLES);
+  const cycles = OFFERED_CYCLES;
   const cards = {};
 
   for (const id of ["starter", "pro", "agency"]) {
@@ -333,7 +344,11 @@ export function planCatalog() {
 
   return {
     currency: "USD",
-    cycles: PLAN_CYCLES,
+    /*
+      Only advertise the cycles that are actually for sale. PLAN_CYCLES is
+      still used internally for legacy plan lookups and admin rendering.
+    */
+    cycles: OFFERED_CYCLES,
     cards,
     plans,
     referral: {
