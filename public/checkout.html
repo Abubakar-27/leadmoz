@@ -158,7 +158,7 @@
       <div class="pill-label"><span class="pill-dot"></span>Leadmoz checkout</div>
       <h1>Activate <em>your plan</em>.</h1>
       <p class="sub">
-        Pay once via bank transfer, then verify your payment on WhatsApp. Once the admin confirms, your plan unlocks automatically.
+        Complete your secure checkout to activate your plan automatically. Your access unlocks as soon as payment is confirmed.
       </p>
     </div>
 
@@ -219,53 +219,35 @@
           <div class="kicker">How to activate</div>
           <ol class="steps">
             <li><strong>Sign up or log in</strong> with the email you want on the account.</li>
-            <li><strong id="payLabel">Pay the plan amount</strong> ($<span id="payAmount">19</span> for this <span id="payPeriod">month</span>) via Faysal Bank transfer below.</li>
-            <li><strong>Verify on WhatsApp or email</strong> and send your payment proof.</li>
-            <li><strong>Admin approves</strong> your plan and you're redirected to your plan dashboard.</li>
+            <li><strong id="payLabel">Complete secure checkout</strong> for <span id="payAmount">$19</span> (<span id="payPeriod">month</span>).</li>
+            <li><strong>Access unlocks automatically</strong> as soon as your payment is confirmed.</li>
+            <li><strong>Open your dashboard</strong> and start finding leads.</li>
           </ol>
 
           <div class="notice" id="statusBox">Checking your account...</div>
         </div>
 
           <div class="card" id="payCard" style="margin-top:16px">
-            <div class="kicker">Payment methods</div>
+            <div class="kicker">Secure checkout</div>
 
-          <div class="method">
+          <div class="method" id="whopMethod">
             <div class="method-head">
-              <div class="method-name">Faysal Bank transfer</div>
-              <span class="method-tag">PKR / USD</span>
+              <div class="method-name">Pay with Whop</div>
+              <span class="method-tag">Card / secure</span>
             </div>
             <div class="detail">
-              <strong>Account name</strong>
-              ABUBAKAR NAEEM
+              <strong>Automatic activation</strong>
+              Your plan is activated automatically after payment. No manual verification needed.
             </div>
-            <div class="detail">
-              <strong>IBAN</strong>
-              <span id="bankIbanCopy">PK35FAYS3607704000003034</span>
-            </div>
-            <button class="btn secondary copy-btn" type="button" onclick="copyText(bankIbanCopy.textContent)">Copy IBAN</button>
-          </div>
-
-          <div class="method" id="paddleMethod" style="display:none">
-            <div class="method-head">
-              <div class="method-name">Pay by card</div>
-              <span class="method-tag">Paddle / USD</span>
-            </div>
-            <div class="detail">
-              <strong>Instant activation</strong>
-              Card payments unlock your plan automatically. No WhatsApp verification needed.
-            </div>
-            <button class="btn green" id="paddlePayBtn" type="button">Pay with card</button>
+            <button class="btn green" id="whopPayBtn" type="button">Continue to secure checkout</button>
+            <div id="whopMsg" class="promo-msg hidden" style="margin-top:10px"></div>
           </div>
 
           <div class="btn-row">
-            <a class="btn green" id="whatsappBtn" target="_blank" rel="noopener" href="#">Verify on WhatsApp</a>
-          </div>
-          <div class="btn-row">
-            <a class="btn secondary copy-btn" style="width:100%" href="https://mail.google.com/mail/?view=cm&fs=1&to=abubakar.reachout@gmail.com&su=Lead%20io%20Payment%20Activation" target="_blank" rel="noopener">Or email your proof instead</a>
+            <a class="btn secondary copy-btn" style="width:100%" id="whatsappBtn" target="_blank" rel="noopener" href="#">Need help? Message support on WhatsApp</a>
           </div>
           <div class="muted">
-            Prefer an invite? Contact support at <strong>abubakar.reachout@gmail.com</strong> or WhatsApp <strong>0336 4155422</strong>.
+            Support: <strong>abubakar.reachout@gmail.com</strong> or WhatsApp <strong>0336 4155422</strong>.
           </div>
 
           <div class="legal-strip">
@@ -273,590 +255,303 @@
             <a href="/terms">Terms of Service</a>,
             <a href="/privacy">Privacy Notice</a> and
             <a href="/refund">Refund Policy</a>.
-            Paid plans are activated manually and access begins immediately.
+            Paid plans activate automatically after payment confirmation.
           </div>
         </div>
       </div>
     </div>
   </main>
 
-  <script>
-  (async function () {
+    <script>
+    const WHATSAPP_NUMBER = "923364155422";
     const params = new URLSearchParams(window.location.search);
     const requestedPlanId = params.get("plan") || "starter";
-    const billing = params.get("billing") === "yearly" ? "yearly" : "monthly";
+    const requestedBilling = (params.get("billing") || "monthly").toLowerCase();
+    const requestedAddon = (params.get("addon") || "").toLowerCase();
 
-    /*
-      Every amount on this page comes from the server catalogue. If it cannot
-      be loaded we show an error instead of falling back to a stale local
-      price, because the customer would otherwise pay a figure the server
-      never agreed to.
-    */
-    let catalog = null;
-    try {
+    function formatMoney(n) { return "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }); }
+    function escapeHtml(value) {
+      return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    async function loadCatalog() {
       const res = await fetch("/api/plans", { headers: { accept: "application/json" } });
-      if (res.ok) catalog = await res.json();
-    } catch {}
-    const planId = catalog && catalog.plans && catalog.plans[requestedPlanId] ? requestedPlanId : "starter";
-    /*
-      `billing=yearly` is a cycle on the base plan, not a separate plan id, so
-      the monthly row from /api/plans has to be swapped for the server-priced
-      yearly total. The 3- and 6-month products are already their own ids.
-    */
-    const basePlanId = planId.startsWith("starter") ? "starter" : planId.startsWith("pro") ? "pro" : planId.startsWith("agency") ? "agency" : planId;
-    let plan = catalog && catalog.plans ? catalog.plans[planId] : null;
-    if (plan && billing === "yearly" && !planId.endsWith("3") && !planId.endsWith("6")) {
-      const yearly = catalog.cards && catalog.cards[basePlanId] && catalog.cards[basePlanId].prices
-        ? catalog.cards[basePlanId].prices.yearly
-        : null;
-      if (yearly) plan = { ...plan, price: yearly.total, months: yearly.months, perMonth: yearly.perMonth };
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error("Could not load plans");
+      return data;
     }
-    if (!plan) {
-      const box = document.getElementById("statusBox");
-      if (box) {
-        box.className = "notice warn";
+
+    async function loadConfig() {
+      let catalog = null;
+      try { catalog = await loadCatalog(); } catch {}
+
+      const planId = catalog && catalog.plans && catalog.plans[requestedPlanId] ? requestedPlanId : "starter";
+      const billing = requestedBilling === "yearly" ? "yearly" : "monthly";
+      const basePlanId = planId.startsWith("starter") ? "starter" : planId.startsWith("pro") ? "pro" : planId.startsWith("agency") ? "agency" : planId;
+
+      let plan = catalog && catalog.plans ? catalog.plans[planId] : null;
+      if (plan && billing === "yearly" && !planId.endsWith("3") && !planId.endsWith("6")) {
+        const yearly = catalog.cards && catalog.cards[basePlanId] && catalog.cards[basePlanId].prices
+          ? catalog.cards[basePlanId].prices.yearly : null;
+        if (yearly) plan = { ...plan, price: yearly.total, months: yearly.months, perMonth: yearly.perMonth };
+      }
+      if (!plan) {
+        const box = document.getElementById("statusBox");
+        box.className = "notice err";
         box.textContent = "Could not load plan pricing. Please refresh the page.";
-      }
-      return;
-    }
-
-    const WHATSAPP_NUMBER = "923364155422";
-    let myEmail = "";
-
-    document.getElementById("planTitle").textContent = plan.name;
-    document.getElementById("planDesc").textContent = plan.description || "";
-
-    /*
-      Months covered by the amount being charged.
-
-      The 3- and 6-month plans are separate plan ids, so `billing` is still
-      "monthly" for them. Reading the period from `billing` alone labelled a $54
-      three-month prepay as "$54 / month", and the WhatsApp verification message
-      said "$54/monthly" when the customer had actually paid $54 for three months.
-    */
-    const months = Number(plan.months) || 1;
-    const periodLabel = months === 12 ? "year" : months === 1 ? "month" : `${months} months`;
-    const priceSuffix = months === 12 ? "/ year" : months === 1 ? "/ month" : `/ ${months} months`;
-
-    /*
-      Everything the customer is told they owe - the headline price, the payment
-      step, the prepay breakdown and the WhatsApp verification message - has to
-      come from one figure. Before this they were four separate copies of
-      `plan.priceNum`, so a discount applied to one of them and silently left the
-      others charging list price.
-    */
-    const listPriceNum = Number(plan.price);
-    let promoCode = "";
-    let promoDiscount = 0;
-    let amountPaid = listPriceNum;
-
-    const payAmount = document.getElementById("payAmount");
-    const payPeriod = document.getElementById("payPeriod");
-
-    /*
-      Company & Contact Enrichment add-on.
-
-      Bought alongside (or on top of) the base plan as its OWN price item, so the
-      plan price and the add-on price stay separate lines on both this page and
-      the Paddle transaction. The price is TIERED by plan - Starter $10, Pro $20,
-      Agency $30 - and both the price and its price id come from the server for
-      the plan being bought; nothing here is trusted for pricing. If no price id
-      is configured for that tier, this whole block stays inert and the checkout
-      behaves exactly as it did before.
-    */
-    let addonChecked = params.get("addon") === "enrichment";
-    let addonEnabled = false;
-    let addonPrice = 10;
-    let addonPriceId = "";
-    let currentPlanId = "";
-
-    function addonOn() { return addonEnabled && addonChecked; }
-    function planDue() { return currentPlanId && currentPlanId === planId ? 0 : amountPaid; }
-    function totalDue() { return planDue() + (addonOn() ? addonPrice : 0); }
-
-    function beaconEnrichmentPurchase() {
-      try {
-        fetch("/api/analytics/event", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: "enrichment_purchase_initiated", plan: planId, source: location.pathname, referrer: document.referrer || "" })
-        }).catch(function () {});
-      } catch (e) {}
-    }
-
-    function renderAddon() {
-      const box = document.getElementById("addonBox");
-      if (!box) return;
-      box.classList.toggle("hidden", !addonEnabled);
-
-      const num = document.getElementById("addonPriceNum");
-      if (num) num.textContent = String(addonPrice);
-
-      const toggle = document.getElementById("addonToggle");
-      if (toggle) toggle.checked = addonChecked;
-
-      const summary = document.getElementById("addonSummary");
-      if (summary) {
-        if (addonOn()) {
-          const lines = [];
-          if (planDue() > 0) {
-            const label = months === 1 ? "monthly" : periodLabel;
-            lines.push(`<div class="addon-line"><span>${esc(plan.name)} plan (${esc(label)})</span><b>$${planDue()}</b></div>`);
-          }
-          lines.push(`<div class="addon-line"><span>Company &amp; Contact Enrichment (monthly)</span><b>$${addonPrice}</b></div>`);
-          lines.push(`<div class="addon-line addon-total"><span>Due today</span><b>$${totalDue()}</b></div>`);
-          if (planDue() > 0 && months > 1) {
-            lines.push(`<div class="addon-note">Your plan is prepaid for ${months} months. The add-on is billed separately at $${addonPrice}/month.</div>`);
-          } else if (planDue() > 0) {
-            lines.push(`<div class="addon-note">Combined recurring total: $${totalDue()}/month.</div>`);
-          } else {
-            /* Plan already active: this transfer is the add-on only, but the
-               customer still needs to see what the combined total is going
-               forward rather than a bare add-on figure. */
-            lines.push(`<div class="addon-note">Your ${esc(plan.name)} plan stays $${amountPaid}/month &mdash; combined monthly total $${amountPaid + addonPrice}.</div>`);
-          }
-          summary.innerHTML = lines.join("");
-          summary.classList.remove("hidden");
-        } else {
-          summary.classList.add("hidden");
-          summary.innerHTML = "";
-        }
+        throw new Error("Missing plan");
       }
 
-      /* The bank-transfer amount and the WhatsApp proof message must quote what
-         the customer is actually asked to pay, add-on included. With the add-on
-         unticked this stays exactly the amount it has always shown. */
-      const payFigure = addonOn() ? totalDue() : amountPaid;
-      if (payAmount) payAmount.textContent = payFigure;
+      const amount = formatMoney(plan.price);
+      const months = Number(plan.months) || (billing === "yearly" ? 12 : 1);
+      const cycle = billing === "yearly" ? "yearly" : "monthly";
+      const priceSuffix = months === 12 ? "/ year" : "/ month";
+      const perMonth = months > 1 ? ` (${formatMoney(plan.perMonth || (plan.price / months))}/mo)` : "";
+      const listPriceNum = Number(plan.price);
+      let amountPaid = listPriceNum;
 
-      /*
-        Everything the customer reads as a "total" now follows one figure. The
-        headline becomes the combined monthly total while the add-on is ticked
-        (monthly cycles only - a 3/6-month prepay keeps its own headline because
-        the add-on stays billed monthly), and each PKR/INR conversion is computed
-        from the number sitting next to it instead of always converting the plan
-        price, which used to show "$10 · ≈ Rs 5,259" (the $19 rate).
-      */
-      const headline = amountPaid + (addonOn() && months === 1 ? addonPrice : 0);
-      const priceEl = document.getElementById("planPrice");
-      if (priceEl) priceEl.textContent = `$${headline}`;
+      const ENRICHMENT_PRICES = { starter: 10, pro: 20, agency: 30, free: 10 };
+      const addonWanted = requestedAddon === "enrichment";
+      const addonPrice = Number(ENRICHMENT_PRICES[basePlanId] || ENRICHMENT_PRICES.starter);
+      const addonPriceNum = document.getElementById("addonPriceNum");
+      if (addonPriceNum) addonPriceNum.textContent = String(addonPrice);
+      const addonToggle = document.getElementById("addonToggle");
+      const addonBox = document.getElementById("addonBox");
+      if (addonBox) addonBox.classList.toggle("hidden", !addonWanted);
+      if (addonToggle) addonToggle.checked = addonWanted;
 
-      const breakdown = document.getElementById("addonBreakdown");
-      if (breakdown) {
-        if (addonOn() && months === 1) {
-          breakdown.textContent = `${plan.name} plan $${amountPaid} + add-on $${addonPrice}/mo`;
-          breakdown.hidden = false;
-        } else {
-          breakdown.textContent = "";
-          breakdown.hidden = true;
-        }
-      }
-      const payLabel = document.getElementById("payLabel");
-      if (payLabel) {
-        payLabel.textContent = planDue() === 0 && addonOn()
-          ? "Pay the add-on amount"
-          : addonOn()
-            ? "Pay the plan + add-on total"
-            : "Pay the plan amount";
-      }
-
-      const waBtn = document.getElementById("whatsappBtn");
-      if (waBtn && myEmail) waBtn.href = whatsappUrl();
-    }
-
-    const addonToggleEl = document.getElementById("addonToggle");
-    if (addonToggleEl) {
-      addonToggleEl.addEventListener("change", function () {
-        const was = addonChecked;
-        addonChecked = addonToggleEl.checked;
-        renderAddon();
-        if (addonChecked && !was) beaconEnrichmentPurchase();
-      });
-    }
-
-    /* Revealed once the server says the feature is live for this deployment.
-       A Paddle price id is only needed for the card-payment path; bank-only
-       deployments still sell the add-on through the transfer flow. */
-    function applyAddonConfig(cfg) {
-      const info = cfg && cfg.enrichment ? cfg.enrichment : null;
-      addonEnabled = Boolean(info && info.enabled);
-      if (info && Number(info.priceMonthly) > 0) addonPrice = Number(info.priceMonthly);
-      addonPriceId = (info && info.priceId) || "";
-      if (!addonEnabled) addonChecked = false;
-      renderAddon();
-    }
-
-    function featuresHtml() {
-      return plan.features
-        .map(f => `<div class="feature-row"><span class="feature-check">✓</span><span>${esc(f)}</span></div>`)
-        .join("")
-        + (months > 1
-          ? `<div class="feature-row"><span class="feature-check">✓</span><span>Billed once for ${months} months &mdash; $${amountPaid} total ($${Math.round(amountPaid / months)}/mo)</span></div>`
-          : "");
-    }
-
-    function renderPrice() {
-      const priceEl = document.getElementById("planPrice");
-      priceEl.textContent = `$${amountPaid}`;
+      document.getElementById("planTitle").textContent = plan.name;
+      document.getElementById("planDesc").textContent = plan.description || "";
       document.getElementById("priceSuffix").textContent = priceSuffix;
+      const features = Array.isArray(plan.features) ? plan.features : [];
+      document.getElementById("planFeatures").innerHTML =
+        `<ul class="features">${features.map((f) => `<li><span class="tick">&#10003;</span><span>${escapeHtml(f)}</span></li>`).join("")}</ul>`;
 
-      const wasEl = document.getElementById("priceWas");
-      if (promoDiscount > 0) {
-        wasEl.textContent = `was $${listPriceNum}`;
-        wasEl.classList.remove("hidden");
-      } else {
-        wasEl.textContent = "";
-        wasEl.classList.add("hidden");
+      let myEmail = "";
+      let promoState = { code: "", result: null, timer: null };
+
+      function addonOn() { return !!(addonToggle && addonToggle.checked); }
+      function addonTotal() { return addonOn() ? (addonPrice * months) : 0; }
+      function totalDue() { return amountPaid + addonTotal(); }
+
+      function renderAddon() {
+        const on = addonOn();
+        const summary = document.getElementById("addonSummary");
+        const breakdown = document.getElementById("addonBreakdown");
+        const suffix = document.getElementById("priceSuffix");
+        const planAmount = document.getElementById("planPrice");
+        const payFigure = on ? totalDue() : amountPaid;
+        if (planAmount) planAmount.textContent = formatMoney(payFigure);
+        if (suffix) suffix.textContent = (on && months === 1) ? "/ month total" : priceSuffix;
+        if (breakdown) {
+          if (on) { breakdown.hidden = false; breakdown.textContent = `${plan.name} ${formatMoney(amountPaid)}${months === 1 ? "/mo" : ""} + Enrichment ${formatMoney(addonPrice)}/mo${months > 1 ? ` x ${months} mo` : ""}`; }
+          else { breakdown.hidden = true; breakdown.textContent = ""; }
+        }
+        if (summary) {
+          if (!on) { summary.classList.add("hidden"); summary.innerHTML = ""; return; }
+          const addonLineTotal = addonTotal();
+          const addonLabel = months === 1 ? `${formatMoney(addonPrice)}/mo` : `${formatMoney(addonPrice)}/mo x ${months} = ${formatMoney(addonLineTotal)}`;
+          summary.classList.remove("hidden");
+          summary.innerHTML = `
+            <div class="line"><span>${escapeHtml(plan.name)} plan</span><span>${formatMoney(amountPaid)}</span></div>
+            <div class="line"><span>Company &amp; Contact Enrichment</span><span>${addonLabel}</span></div>
+            <div class="line total"><span>Due today</span><span>${formatMoney(totalDue())}</span></div>`;
+        }
+        const payAmount = document.getElementById("payAmount");
+        const payPeriod = document.getElementById("payPeriod");
+        const payLabel = document.getElementById("payLabel");
+        if (payAmount) payAmount.textContent = formatMoney(payFigure);
+        if (payPeriod) payPeriod.textContent = months === 12 ? "year" : "month";
+        if (payLabel) payLabel.textContent = "Complete secure checkout";
       }
 
-      if (payAmount) payAmount.textContent = amountPaid;
-      if (payPeriod) payPeriod.textContent = periodLabel;
-      document.getElementById("planFeatures").innerHTML = featuresHtml();
-
-      const oldTag = document.getElementById("savedTag");
-      if (oldTag) oldTag.remove();
-      if (promoDiscount > 0) {
-        const tag = document.createElement("span");
-        tag.id = "savedTag";
-        tag.className = "saved-tag";
-        tag.textContent = `Save $${promoDiscount}`;
-        priceEl.after(tag);
+      function renderPrice() {
+        const was = document.getElementById("priceWas");
+        const r = promoState.result;
+        const applied = r && r.ok;
+        amountPaid = applied ? Number(r.finalAmount) : listPriceNum;
+        if (was) {
+          if (applied) { was.textContent = formatMoney(listPriceNum); was.classList.remove("hidden"); }
+          else { was.textContent = ""; was.classList.add("hidden"); }
+        }
+        renderAddon();
+        const wa = document.getElementById("whatsappBtn");
+        if (wa) wa.href = supportWhatsappUrl();
       }
 
-      // The WhatsApp message is what the customer sends as proof, so it has to
-      // quote the discounted amount rather than list price.
-      renderAddon();
-      const waBtn = document.getElementById("whatsappBtn");
-      if (waBtn && myEmail) waBtn.href = whatsappUrl();
-    }
+      function supportWhatsappUrl() {
+        const base = amount;
+        const codePart = promoState.result && promoState.result.ok ? `%0APromo code: ${encodeURIComponent(promoState.result.code)}` : "";
+        const msg = `Hi! I need help with the Leadmoz ${plan.name} plan (${base}${perMonth}).%0A%0AMy account email: ${encodeURIComponent(myEmail || "(not logged in)")}${codePart}`;
+        return `https://wa.me/${WHATSAPP_NUMBER}?text=${msg}`;
+      }
 
-    function setPromoMsg(text, kind) {
-      const el = document.getElementById("promoMsg");
-      if (!text) { el.className = "promo-msg hidden"; el.textContent = ""; return; }
-      el.className = `promo-msg ${kind}`;
-      el.textContent = text;
-    }
+      function setPromoMsg(kind, text) {
+        const el = document.getElementById("promoMsg");
+        if (!el) return;
+        if (!text) { el.className = "promo-msg hidden"; el.textContent = ""; return; }
+        el.className = "promo-msg " + (kind || ""); el.textContent = text;
+      }
 
-    function clearPromo() {
-      promoCode = "";
-      promoDiscount = 0;
-      amountPaid = listPriceNum;
+      function syncPromoToUrl() {
+        const url = new URL(window.location.href);
+        if (promoState.code) url.searchParams.set("promo", promoState.code);
+        else url.searchParams.delete("promo");
+        window.history.replaceState({}, "", url.pathname + (url.search || ""));
+      }
+
+      async function validatePromo(code) {
+        const res = await fetch(`/api/auth/promo/validate?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}&code=${encodeURIComponent(code)}`, { credentials: "same-origin" });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) throw new Error((data && data.reason) || "Could not validate this code.");
+        return data;
+      }
+
+      async function applyPromo(raw, opts) {
+        const options = opts || {};
+        const code = String(raw || "").trim().toUpperCase();
+        if (!code) { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); return; }
+        setPromoMsg("", "Checking code...");
+        try {
+          const result = await validatePromo(code);
+          if (!result.ok) {
+            if (options.silent) { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); return; }
+            promoState.code = code; promoState.result = result; syncPromoToUrl(); renderPrice();
+            setPromoMsg("err", result.reason || "This code is not available."); return;
+          }
+          promoState.code = result.code; promoState.result = result; syncPromoToUrl(); renderPrice();
+          setPromoMsg("ok", `${result.code} applied - you save ${formatMoney(result.discountAmount)}. New total: ${formatMoney(result.finalAmount)}.`);
+        } catch (err) {
+          if (options.silent) { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); return; }
+          setPromoMsg("err", err.message || "Could not validate this code.");
+        }
+      }
+
+      if (addonToggle) {
+        addonToggle.addEventListener("change", () => {
+          renderPrice();
+          const msg = document.getElementById("whopMsg");
+          if (addonToggle.checked) { if (msg) { msg.className = "promo-msg err"; msg.textContent = "The enrichment add-on isn't available through this checkout link yet. Uncheck it to continue with your plan, or contact support for help."; } }
+          else { if (msg) { msg.className = "promo-msg hidden"; msg.textContent = ""; } }
+        });
+      }
+
+      const promoInput = document.getElementById("promoInput");
+      const promoApply = document.getElementById("promoApply");
+      const urlPromo = String(params.get("promo") || "").trim().toUpperCase();
+      if (promoInput && urlPromo) promoInput.value = urlPromo;
+      if (promoApply) promoApply.addEventListener("click", () => applyPromo(promoInput ? promoInput.value : ""));
+      if (promoInput) {
+        promoInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyPromo(promoInput.value); } });
+        promoInput.addEventListener("input", () => {
+          const current = String(promoInput.value || "").trim().toUpperCase();
+          if (promoState.code && current !== promoState.code) {
+            clearTimeout(promoState.timer);
+            promoState.timer = setTimeout(() => { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); }, 250);
+          }
+        });
+      }
+      if (urlPromo) applyPromo(urlPromo, { silent: true }); else renderPrice();
+
+      const wa = document.getElementById("whatsappBtn");
+      if (wa) wa.href = supportWhatsappUrl();
+      window.copyText = async function(text) { try { await navigator.clipboard.writeText(text); alert("Copied"); } catch { prompt("Copy manually:", text); } };
+
+      const box = document.getElementById("statusBox");
+      function authRedirect() {
+        window.location.href = `/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}${promoState.code ? `&promo=${encodeURIComponent(promoState.code)}` : ""}${addonOn() ? "&addon=enrichment" : ""}`;
+      }
+
+      async function waitForPlanActivation() {
+        if (box) { box.className = "notice warn"; box.textContent = "Payment received. Activating your plan..."; }
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          try {
+            const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+            const data = await res.json().catch(() => null);
+            const effective = String(data?.user?.plan?.id || data?.user?.planId || "").toLowerCase();
+            if (data?.user && (effective === basePlanId || (data.user.role === "admin"))) {
+              window.location.href = data.user.role === "admin" ? "/admin" : "/app";
+              return;
+            }
+          } catch {}
+        }
+        if (box) { box.className = "notice warn"; box.innerHTML = `<strong>Payment received.</strong> Your plan is being activated. If this takes more than a minute, <a href="/app" style="color:inherit;font-weight:700">open your dashboard</a> or contact support.`; }
+      }
+
+      try {
+        const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+        const data = await res.json().catch(() => null);
+        const user = data && data.user;
+
+        if (!user) {
+          box.className = "notice warn";
+          box.innerHTML = `<strong>Step 1:</strong> Sign up or log in first so we can activate the right account. <a href="/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}" style="color:inherit;font-weight:700">Continue to sign up</a>`;
+          const btn = document.getElementById("whopPayBtn");
+          if (btn) btn.addEventListener("click", authRedirect);
+          renderPrice();
+          return;
+        }
+
+        myEmail = user.email || "";
+        const currentPlan = String(user.plan && user.plan.id ? user.plan.id : "free").toLowerCase();
+        const isPaid = ["starter","pro","agency","starter3","starter6","pro3","pro6","agency3","agency6"].includes(currentPlan);
+        const cameBack = params.get("paid") === "1" || params.get("checkout") === "success";
+        if (cameBack && !(isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId)))) { waitForPlanActivation(); }
+
+        if (isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId))) {
+          box.className = "notice ok";
+          box.innerHTML = `<strong>${escapeHtml(plan.name)} is active on this account.</strong> You can go straight to your dashboard.`;
+          const btn = document.getElementById("whopPayBtn");
+          if (btn) { btn.textContent = "Go to dashboard"; btn.addEventListener("click", () => { window.location.href = "/app"; }); }
+        } else if (isPaid) {
+          box.className = "notice warn";
+          box.innerHTML = `Your account is currently on <strong>${escapeHtml(String(currentPlan))}</strong>. You can switch to <strong>${escapeHtml(plan.name)}</strong> (${escapeHtml(cycle)}) by completing checkout below.`;
+        } else {
+          box.className = "notice warn";
+          box.innerHTML = `You're logged in as <strong>${escapeHtml(myEmail)}</strong>. Complete secure checkout to activate <strong>${escapeHtml(plan.name)}</strong> (${escapeHtml(cycle)}).`;
+        }
+
+        const btn = document.getElementById("whopPayBtn");
+        if (btn && !(isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId)))) {
+          btn.addEventListener("click", async () => {
+            if (addonOn()) {
+              const msg = document.getElementById("whopMsg");
+              if (msg) { msg.className = "promo-msg err"; msg.textContent = "The enrichment add-on isn't available through this checkout link yet. Uncheck it to continue with your plan, or contact support."; }
+              return;
+            }
+            btn.disabled = true; btn.textContent = "Opening secure checkout...";
+            const msg = document.getElementById("whopMsg");
+            if (msg) { msg.className = "promo-msg"; msg.textContent = "Creating your secure checkout link..."; }
+            try {
+              const r = await fetch(`/api/billing/whop-checkout?plan=${encodeURIComponent(basePlanId)}&cycle=${encodeURIComponent(cycle)}`, { credentials: "same-origin" });
+              const j = await r.json().catch(() => null);
+              if (!r.ok || !j || !j.url) throw new Error((j && (j.error || j.reason)) || "Could not create checkout link.");
+              if (msg) { msg.className = "promo-msg ok"; msg.textContent = "Redirecting you to secure checkout..."; }
+              window.location.href = j.url;
+            } catch (err) {
+              console.error("Whop checkout failed:", err);
+              if (msg) { msg.className = "promo-msg err"; msg.textContent = err.message || "Could not open checkout. Please try again or contact support."; }
+              btn.disabled = false; btn.textContent = "Continue to secure checkout";
+            }
+          });
+        }
+      } catch (err) {
+        console.error(err);
+        box.className = "notice warn";
+        box.innerHTML = `We couldn't confirm your login status. <a href="/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}" style="color:inherit;font-weight:700">Log in</a> and then complete checkout.`;
+        const btn = document.getElementById("whopPayBtn");
+        if (btn) btn.addEventListener("click", authRedirect);
+      }
+
       renderPrice();
     }
 
-    async function applyPromo(rawCode) {
-      const code = String(rawCode || "").trim();
-      if (!code) { clearPromo(); return; }
-
-      const btn = document.getElementById("promoApply");
-      if (btn) btn.disabled = true;
-      try {
-        const res = await fetch(
-          `/api/promo/validate?code=${encodeURIComponent(code)}` +
-          `&plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(billing)}`
-        );
-        const data = await res.json().catch(() => ({}));
-
-        if (res.status === 401) {
-          clearPromo();
-          setPromoMsg("Sign in first, then apply your code.", "bad");
-          return;
-        }
-        if (!res.ok || !data.ok) {
-          clearPromo();
-          setPromoMsg(data.reason || data.error || "That promo code is not valid.", "bad");
-          return;
-        }
-
-        promoCode = data.code;
-        promoDiscount = data.discount;
-        amountPaid = data.finalAmount;
-        document.getElementById("promoInput").value = data.code;
-        setPromoMsg(`Code ${data.code} applied — you pay $${amountPaid} instead of $${listPriceNum}.`, "ok");
-        renderPrice();
-      } catch {
-        clearPromo();
-        setPromoMsg("Could not check that code. Please try again.", "bad");
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }
-
-    document.getElementById("promoApply").addEventListener("click", () => {
-      applyPromo(document.getElementById("promoInput").value);
-    });
-    document.getElementById("promoInput").addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); applyPromo(e.target.value); }
-    });
-
-    /*
-      Email capture for the checkout page. A logged-out visitor used to be
-      bounced straight to /auth with nothing recorded, so a buyer who reached
-      checkout but never got as far as typing their email there stayed anonymous
-      in the admin payment-visit tracker. Now the page asks for the address and
-      records it against the same first-party device handle the tracker uses, so
-      the visit is attributable even if the buyer then leaves.
-    */
-    const intentInput = document.getElementById("intentEmail");
-    const intentMsgEl = document.getElementById("intentMsg");
-    const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
-    function setIntentMsg(text, kind) {
-      if (!intentMsgEl) return;
-      if (!text) { intentMsgEl.className = "promo-msg hidden"; intentMsgEl.textContent = ""; return; }
-      intentMsgEl.className = `promo-msg ${kind}`;
-      intentMsgEl.textContent = text;
-    }
-
-    async function saveIntentEmail(email, { quiet = false } = {}) {
-      const e = String(email || "").trim();
-      if (!EMAIL_RE.test(e)) {
-        if (!quiet) setIntentMsg("Enter a valid email address.", "bad");
-        return false;
-      }
-      try {
-        const res = await fetch("/api/analytics/intent-email", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email: e, plan: planId })
-        });
-        const d = await res.json().catch(() => ({}));
-        if (res.ok && d.ok) {
-          localStorage.setItem("cf_last_email", e);
-          if (!quiet) setIntentMsg("Saved — we'll use this to activate your plan.", "ok");
-          return true;
-        }
-      } catch {}
-      if (!quiet) setIntentMsg("Could not save that right now. Please try again.", "bad");
-      return false;
-    }
-
-    document.getElementById("intentSave")?.addEventListener("click", () => saveIntentEmail(intentInput?.value));
-    intentInput?.addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); saveIntentEmail(intentInput.value); }
-    });
-    document.getElementById("guestContinue")?.addEventListener("click", async e => {
-      e.preventDefault();
-      const typed = (intentInput?.value || "").trim();
-      if (typed) await saveIntentEmail(typed, { quiet: true });
-      authRedirect();
-    });
-
-    /*
-      A visitor who is not signed in cannot pay here yet, so instead of a silent
-      redirect we show the email capture and a single continue step. The payment
-      method card is only actionable once they have an account, so it stays
-      hidden until then.
-    */
-    function showGuestCapture() {
+    loadConfig().catch((err) => {
+      console.error(err);
       const box = document.getElementById("statusBox");
-      if (box) {
-        box.className = "notice";
-        box.innerHTML = "Enter your email to continue — we'll set up your account on the next step.";
-      }
-      document.getElementById("emailCapture")?.classList.remove("hidden");
-      document.getElementById("guestContinue")?.classList.remove("hidden");
-      document.getElementById("payCard")?.classList.add("hidden");
-      intentInput?.focus?.();
-    }
-
-    renderPrice();
-
-    const incomingPromo = params.get("promo") || "";
-    if (incomingPromo) applyPromo(incomingPromo);
-
-    function esc(v) {
-      return String(v ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
-    }
-
-    async function logout() {
-      await fetch("/api/auth/logout", { method: "POST" });
-      localStorage.removeItem("cf_last_email");
-      window.location.href = "/auth";
-    }
-
-    async function copyText(text) {
-      try { await navigator.clipboard.writeText(text); alert("Copied to clipboard"); }
-      catch { prompt("Copy manually:", text); }
-    }
-
-    function whatsappUrl() {
-      /*
-        This is the message the customer sends to verify payment, so the amount and
-        the period both have to be right. It used to read "$54/monthly" for a
-        three-month prepay because the period came from `billing`, which is only
-        ever "yearly" or "monthly" and ignores which plan id was bought.
-        The enrichment add-on, when ticked, is quoted as its own line so the
-        operator knows to grant it as well.
-      */
-      const base = planDue() > 0
-        ? `$${planDue()} for ${periodLabel}`
-        : addonOn()
-          ? `the ${plan.name} plan I already have`
-          : `$${amountPaid} for ${periodLabel}`;
-      const addonNote = addonOn() ? ` PLUS the Company & Contact Enrichment add-on ($${addonPrice}/month)` : "";
-      const perMonthBase = planDue() > 0 ? planDue() : amountPaid;
-      const perMonth = base.startsWith("$") ? `, $${Math.round(perMonthBase / months)}/mo` : "";
-      const msg = `Hi! I've paid for the Leadmoz ${plan.name} plan (${base}${perMonth})${addonNote}.%0A%0AMy account email: ${encodeURIComponent(myEmail)}%0APayment method: Faysal Bank transfer%0A%0APlease activate my ${plan.name} plan access.`;
-      return `https://wa.me/${WHATSAPP_NUMBER}?text=${msg}`;
-    }
-
-    /*
-      Carries the code across to the login page, which is where the plan request
-      is actually made. Without this a code entered before signing in would be
-      lost at the exact moment it needs to be submitted.
-    */
-    function authRedirect() {
-      const p = new URLSearchParams({ plan: planId, billing });
-      const typed = promoCode || (document.getElementById("promoInput")?.value || "").trim();
-      if (typed) p.set("promo", typed);
-      /* keep the add-on ticked across the login hop, like the promo code */
-      if (addonOn()) p.set("addon", "enrichment");
-      window.location.href = `/auth?${p.toString()}`;
-    }
-
-    async function loadStatus() {
-      try {
-        const res = await fetch("/api/auth/me");
-        const json = await res.json();
-
-        if (!res.ok || !json.user) {
-          showGuestCapture();
-          return;
-        }
-
-        myEmail = json.user.email;
-        if (intentInput && !intentInput.value) intentInput.value = myEmail;
-        saveIntentEmail(myEmail, { quiet: true });
-        document.getElementById("whatsappBtn").href = whatsappUrl();
-
-        const box = document.getElementById("statusBox");
-
-        const currentPlan = json.user.plan || "free";
-        const requested = json.user.planRequest || "";
-        currentPlanId = currentPlan;
-        renderAddon();
-
-        if (currentPlan === planId) {
-          box.className = "notice good";
-          box.innerHTML = `<strong>${plan.name} plan is active</strong> Payment confirmed. You can go to your dashboard now.`;
-          document.getElementById("whatsappBtn").textContent = "Go to dashboard";
-          document.getElementById("whatsappBtn").href = "/app";
-          return;
-        }
-
-        if (requested === planId) {
-          const priced = promoDiscount > 0
-            ? ` at the discounted price of <strong>$${amountPaid}</strong> (code ${promoCode})`
-            : "";
-          box.className = "notice warn";
-          box.innerHTML = `<strong>${plan.name} request sent</strong> Waiting for admin to confirm your payment${priced}. Check back shortly, or re-verify on WhatsApp with your proof.`;
-          return;
-        }
-
-        box.className = "notice";
-        box.innerHTML = `Your account is currently on the <strong>Free</strong> plan. Pay below, then verify on WhatsApp or by email to unlock ${plan.name} (${billing === "yearly" ? "yearly" : "monthly"}).`;
-      } catch (err) {
-        authRedirect();
-      }
-    }
-
-    loadStatus();
-
-    /*
-      Card payments go through Paddle. The server only exposes the price map and
-      client token when it has both (PADDLE_PRICES + a client token + a mode), so
-      this block is completely inert until the gateway is configured - the manual
-      bank flow above stays the default.
-    */
-    const PADDLE_PLAN_KEY = planId.startsWith("starter") ? "starter" : planId.startsWith("pro") ? "pro" : planId.startsWith("agency") ? "agency" : planId;
-    const PADDLE_CYCLE = planId.endsWith("3") ? "3month" : planId.endsWith("6") ? "6month" : billing === "yearly" ? "yearly" : "monthly";
-    const paddleMethod = document.getElementById("paddleMethod");
-    const paddlePayBtn = document.getElementById("paddlePayBtn");
-    let paddleConfig = null;
-
-    async function initPaddle() {
-      if (!paddleMethod) return;      let cfg = null;
-      try {
-        /* ?plan= tells the server which tier to price the add-on at. */
-        const res = await fetch("/api/auth/paddle-config?plan=" + encodeURIComponent(PADDLE_PLAN_KEY));
-        cfg = res.ok ? await res.json() : null;
-      } catch { cfg = null; }
-      if (cfg) applyAddonConfig(cfg);
-      if (!cfg || !cfg.enabled || typeof Paddle === "undefined") return;
-      paddleConfig = cfg;
-      paddleMethod.style.display = "";
-      try {
-        Paddle.Environment.set(cfg.environment);
-        Paddle.Setup({ token: cfg.clientToken });
-      } catch (err) { console.error("Paddle init failed:", err); }
-    }
-
-    function paddlePriceId() {
-      const cycles = paddleConfig?.prices?.[PADDLE_PLAN_KEY];
-      return cycles ? cycles[PADDLE_CYCLE] : "";
-    }
-
-    async function waitForPlanActivation() {
-      const box = document.getElementById("statusBox");
-      if (box) {
-        box.className = "notice warn";
-        box.innerHTML = "<strong>Payment received</strong> Activating your plan. This usually takes a few seconds...";
-      }
-      for (let i = 0; i < 40; i++) {
-        await new Promise(r => setTimeout(r, 2500));
-        try {
-          const j = await fetch("/api/auth/me").then(r => r.json());
-          if (j.user && j.user.plan === planId) { window.location.href = "/app"; return; }
-        } catch {}
-      }
-      if (box) {
-        box.className = "notice";
-        box.innerHTML = "Plan activation is taking longer than expected. Check your dashboard in a minute.";
-      }
-    }
-
-    if (paddlePayBtn) {
-      paddlePayBtn.addEventListener("click", async () => {
-        if (!paddleConfig) { authRedirect(); return; }
-        const priceId = paddlePriceId();
-        if (!priceId) { alert("Card payment is not available for this plan/cycle yet."); return; }
-
-        /*
-          Both line items go into ONE transaction when the base plan is being
-          bought too: the webhook grants whichever of the two it finds, so a
-          combined cart charges once and grants both. An existing subscriber
-          buying only the add-on sends the add-on price on its own.
-        */
-        const planAlreadyOwned = currentPlanId && currentPlanId === planId;
-        const items = [];
-        const customData = { leadmoz_user_id: paddleConfig.userId };
-        if (!planAlreadyOwned) {
-          items.push({ priceId, quantity: 1 });
-          customData.plan = PADDLE_PLAN_KEY;
-          customData.cycle = PADDLE_CYCLE;
-        }
-        if (addonOn()) {
-          if (!addonPriceId) { alert("Card payment for the enrichment add-on is not configured yet."); return; }
-          items.push({ priceId: addonPriceId, quantity: 1 });
-          customData.addon = "enrichment";
-        }
-        if (items.length === 0) { alert("Choose a plan or the enrichment add-on first."); return; }
-
-        beaconEnrichmentPurchase();
-        try {
-          await Paddle.Checkout.open({
-            items,
-            customData,
-            settings: { displayMode: "overlay", frameInitialHeight: 460, theme: "light" },
-            onSuccess: () => waitForPlanActivation()
-          });
-        } catch (err) { console.error("Checkout open failed:", err); }
-      });
-    }
-
-    initPaddle();
-  })();
+      if (box) { box.className = "notice err"; box.textContent = "Could not load this checkout page. Please refresh."; }
+    });
   </script>
   <div class="wa-widget">
     <div class="wa-pop" role="dialog" aria-label="Chat with us on WhatsApp">

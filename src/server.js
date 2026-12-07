@@ -26,6 +26,7 @@ import {
 import { createAuditRoutes } from "./auditServer.js";
 import { reapStaleJobs, recoverInterruptedJobsOnBoot } from "./jobRecovery.js";
 import { registerPaddleRoutes } from "./paddle.js";
+import { registerWhopRoutes } from "./whop.js";
 import { registerRatesRoute } from "./rates.js";
 import { registerBlogRoutes, listPublishedPosts } from "./blog.js";
 import {
@@ -103,15 +104,15 @@ const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 
 /*
-  Paddle signs webhooks with HMAC-SHA256 over the raw request bytes, so the
-  unmodified body must be kept for the verifier. The capture only runs for the
-  webhook route; everything else keeps the parsed JSON and no extra buffer.
+  Paddle/Whop sign webhooks over the raw request bytes, so the unmodified body
+  must be kept for the verifier. Capture only runs for webhook routes.
 */
 app.use(
   express.json({
     limit: "1mb",
     verify: (req, _res, buf) => {
-      if (String(req.originalUrl || "").startsWith("/v1/webhooks/paddle")) req.rawBody = buf;
+      const url = String(req.originalUrl || "");
+      if (url.startsWith("/v1/webhooks/paddle") || url.startsWith("/v1/webhooks/whop")) req.rawBody = buf;
     }
   })
 );
@@ -123,6 +124,7 @@ mountEnrichment(app);
 createAuditRoutes(app);
 registerAdminToolRoutes(app);
 registerPaddleRoutes(app);
+registerWhopRoutes(app);
 registerRatesRoute(app);
 registerBlogRoutes(app, { publicDir: PUBLIC_DIR });
 registerMarketingRoutes(app);
