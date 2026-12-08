@@ -9,7 +9,7 @@
 
   gtag('config', 'G-GBFSBH01NN');
 </script>
-  <script src="https://cdn.paddle.com/paddle/v3/paddle.js" defer></script>
+  
   <link rel="stylesheet" href="/nav.css">
   <meta charset="utf-8" />
   <title>Checkout — Leadmoz</title>
@@ -172,26 +172,6 @@
         </div>
         <div id="addonBreakdown" style="margin:6px 0 0;font-size:13px;font-weight:600;color:#0f766e" hidden></div>
 
-        <!--
-          Company & Contact Enrichment: a SEPARATE recurring line item on top of
-          the base plan. When it is ticked the headline total above becomes the
-          COMBINED monthly figure (plan + add-on) with the breakdown spelled out
-          underneath, and the summary shows both lines plus what is due today.
-        -->
-        <div class="promo-box hidden" id="addonBox">
-          <label class="promo-label" for="addonToggle">Add-on</label>
-          <label class="addon-row" for="addonToggle">
-            <input id="addonToggle" type="checkbox" />
-            <span class="addon-copy">
-              <strong>Company &amp; Contact Enrichment</strong>
-              <span>Find company decision-makers, enrich business records and discover professional email
-                addresses inside Leadmoz.</span>
-            </span>
-            <span class="addon-price">+$<span id="addonPriceNum">10</span>/mo</span>
-          </label>
-          <div class="addon-summary hidden" id="addonSummary"></div>
-        </div>
-
         <div class="promo-box hidden" id="emailCapture">
           <label class="promo-label" for="intentEmail">Your email</label>
           <div class="promo-row">
@@ -267,9 +247,10 @@
     const params = new URLSearchParams(window.location.search);
     const requestedPlanId = params.get("plan") || "starter";
     const requestedBilling = (params.get("billing") || "monthly").toLowerCase();
-    const requestedAddon = (params.get("addon") || "").toLowerCase();
 
-    function formatMoney(n) { return "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }); }
+    function formatMoney(n) {
+      return "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    }
     function escapeHtml(value) {
       return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
@@ -283,42 +264,36 @@
 
     async function loadConfig() {
       let catalog = null;
-      try { catalog = await loadCatalog(); } catch {}
+      try { catalog = await loadCatalog(); } catch (err) { console.error("catalog:", err); }
 
       const planId = catalog && catalog.plans && catalog.plans[requestedPlanId] ? requestedPlanId : "starter";
       const billing = requestedBilling === "yearly" ? "yearly" : "monthly";
-      const basePlanId = planId.startsWith("starter") ? "starter" : planId.startsWith("pro") ? "pro" : planId.startsWith("agency") ? "agency" : planId;
+      const basePlanId = planId.startsWith("starter") ? "starter"
+        : planId.startsWith("pro") ? "pro"
+        : planId.startsWith("agency") ? "agency"
+        : planId;
 
       let plan = catalog && catalog.plans ? catalog.plans[planId] : null;
-      if (plan && billing === "yearly" && !planId.endsWith("3") && !planId.endsWith("6")) {
-        const yearly = catalog.cards && catalog.cards[basePlanId] && catalog.cards[basePlanId].prices
-          ? catalog.cards[basePlanId].prices.yearly : null;
-        if (yearly) plan = { ...plan, price: yearly.total, months: yearly.months, perMonth: yearly.perMonth };
+      if (plan && billing === "yearly") {
+        const cards = (catalog && catalog.cards) || {};
+        const yearly = cards[basePlanId] && cards[basePlanId].prices ? cards[basePlanId].prices.yearly : null;
+        if (yearly) plan = { ...plan, price: yearly.total, perMonth: yearly.perMonth, months: yearly.months };
       }
       if (!plan) {
-        const box = document.getElementById("statusBox");
-        box.className = "notice err";
-        box.textContent = "Could not load plan pricing. Please refresh the page.";
-        throw new Error("Missing plan");
+        /* Static fallback so the page never sits on "Loading plan details...". */
+        plan = {
+          name: basePlanId.charAt(0).toUpperCase() + basePlanId.slice(1),
+          description: "Enrichment included. Cancel anytime.",
+          price: billing === "yearly" ? 190 : 19,
+          months: billing === "yearly" ? 12 : 1,
+          features: []
+        };
       }
 
-      const amount = formatMoney(plan.price);
       const months = Number(plan.months) || (billing === "yearly" ? 12 : 1);
-      const cycle = billing === "yearly" ? "yearly" : "monthly";
       const priceSuffix = months === 12 ? "/ year" : "/ month";
-      const perMonth = months > 1 ? ` (${formatMoney(plan.perMonth || (plan.price / months))}/mo)` : "";
       const listPriceNum = Number(plan.price);
       let amountPaid = listPriceNum;
-
-      const ENRICHMENT_PRICES = { starter: 10, pro: 20, agency: 30, free: 10 };
-      const addonWanted = requestedAddon === "enrichment";
-      const addonPrice = Number(ENRICHMENT_PRICES[basePlanId] || ENRICHMENT_PRICES.starter);
-      const addonPriceNum = document.getElementById("addonPriceNum");
-      if (addonPriceNum) addonPriceNum.textContent = String(addonPrice);
-      const addonToggle = document.getElementById("addonToggle");
-      const addonBox = document.getElementById("addonBox");
-      if (addonBox) addonBox.classList.toggle("hidden", !addonWanted);
-      if (addonToggle) addonToggle.checked = addonWanted;
 
       document.getElementById("planTitle").textContent = plan.name;
       document.getElementById("planDesc").textContent = plan.description || "";
@@ -328,61 +303,31 @@
         `<ul class="features">${features.map((f) => `<li><span class="tick">&#10003;</span><span>${escapeHtml(f)}</span></li>`).join("")}</ul>`;
 
       let myEmail = "";
-      let promoState = { code: "", result: null, timer: null };
-
-      function addonOn() { return !!(addonToggle && addonToggle.checked); }
-      function addonTotal() { return addonOn() ? (addonPrice * months) : 0; }
-      function totalDue() { return amountPaid + addonTotal(); }
-
-      function renderAddon() {
-        const on = addonOn();
-        const summary = document.getElementById("addonSummary");
-        const breakdown = document.getElementById("addonBreakdown");
-        const suffix = document.getElementById("priceSuffix");
-        const planAmount = document.getElementById("planPrice");
-        const payFigure = on ? totalDue() : amountPaid;
-        if (planAmount) planAmount.textContent = formatMoney(payFigure);
-        if (suffix) suffix.textContent = (on && months === 1) ? "/ month total" : priceSuffix;
-        if (breakdown) {
-          if (on) { breakdown.hidden = false; breakdown.textContent = `${plan.name} ${formatMoney(amountPaid)}${months === 1 ? "/mo" : ""} + Enrichment ${formatMoney(addonPrice)}/mo${months > 1 ? ` x ${months} mo` : ""}`; }
-          else { breakdown.hidden = true; breakdown.textContent = ""; }
-        }
-        if (summary) {
-          if (!on) { summary.classList.add("hidden"); summary.innerHTML = ""; return; }
-          const addonLineTotal = addonTotal();
-          const addonLabel = months === 1 ? `${formatMoney(addonPrice)}/mo` : `${formatMoney(addonPrice)}/mo x ${months} = ${formatMoney(addonLineTotal)}`;
-          summary.classList.remove("hidden");
-          summary.innerHTML = `
-            <div class="line"><span>${escapeHtml(plan.name)} plan</span><span>${formatMoney(amountPaid)}</span></div>
-            <div class="line"><span>Company &amp; Contact Enrichment</span><span>${addonLabel}</span></div>
-            <div class="line total"><span>Due today</span><span>${formatMoney(totalDue())}</span></div>`;
-        }
-        const payAmount = document.getElementById("payAmount");
-        const payPeriod = document.getElementById("payPeriod");
-        const payLabel = document.getElementById("payLabel");
-        if (payAmount) payAmount.textContent = formatMoney(payFigure);
-        if (payPeriod) payPeriod.textContent = months === 12 ? "year" : "month";
-        if (payLabel) payLabel.textContent = "Complete secure checkout";
-      }
+      const promoState = { code: "", result: null, timer: null };
 
       function renderPrice() {
+        const planAmount = document.getElementById("planPrice");
         const was = document.getElementById("priceWas");
         const r = promoState.result;
         const applied = r && r.ok;
         amountPaid = applied ? Number(r.finalAmount) : listPriceNum;
+        if (planAmount) planAmount.textContent = formatMoney(amountPaid);
         if (was) {
           if (applied) { was.textContent = formatMoney(listPriceNum); was.classList.remove("hidden"); }
           else { was.textContent = ""; was.classList.add("hidden"); }
         }
-        renderAddon();
+        const payAmount = document.getElementById("payAmount");
+        const payPeriod = document.getElementById("payPeriod");
+        if (payAmount) payAmount.textContent = formatMoney(amountPaid);
+        if (payPeriod) payPeriod.textContent = months === 12 ? "year" : "month";
         const wa = document.getElementById("whatsappBtn");
         if (wa) wa.href = supportWhatsappUrl();
       }
 
       function supportWhatsappUrl() {
-        const base = amount;
-        const codePart = promoState.result && promoState.result.ok ? `%0APromo code: ${encodeURIComponent(promoState.result.code)}` : "";
-        const msg = `Hi! I need help with the Leadmoz ${plan.name} plan (${base}${perMonth}).%0A%0AMy account email: ${encodeURIComponent(myEmail || "(not logged in)")}${codePart}`;
+        const codePart = promoState.result && promoState.result.ok
+          ? `%0APromo code: ${encodeURIComponent(promoState.result.code)}` : "";
+        const msg = `Hi! I need help with the Leadmoz ${plan.name} plan (${formatMoney(amountPaid)}${priceSuffix}).%0A%0AMy account email: ${encodeURIComponent(myEmail || "(not logged in)")}${codePart}`;
         return `https://wa.me/${WHATSAPP_NUMBER}?text=${msg}`;
       }
 
@@ -390,7 +335,8 @@
         const el = document.getElementById("promoMsg");
         if (!el) return;
         if (!text) { el.className = "promo-msg hidden"; el.textContent = ""; return; }
-        el.className = "promo-msg " + (kind || ""); el.textContent = text;
+        el.className = "promo-msg " + (kind || "");
+        el.textContent = text;
       }
 
       function syncPromoToUrl() {
@@ -401,7 +347,7 @@
       }
 
       async function validatePromo(code) {
-        const res = await fetch(`/api/auth/promo/validate?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}&code=${encodeURIComponent(code)}`, { credentials: "same-origin" });
+        const res = await fetch(`/api/auth/promo/validate?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(billing)}&code=${encodeURIComponent(code)}`, { credentials: "same-origin" });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data) throw new Error((data && data.reason) || "Could not validate this code.");
         return data;
@@ -410,14 +356,18 @@
       async function applyPromo(raw, opts) {
         const options = opts || {};
         const code = String(raw || "").trim().toUpperCase();
-        if (!code) { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); return; }
+        if (!code) {
+          promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", "");
+          return;
+        }
         setPromoMsg("", "Checking code...");
         try {
           const result = await validatePromo(code);
           if (!result.ok) {
             if (options.silent) { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); return; }
             promoState.code = code; promoState.result = result; syncPromoToUrl(); renderPrice();
-            setPromoMsg("err", result.reason || "This code is not available."); return;
+            setPromoMsg("err", result.reason || "This code is not available.");
+            return;
           }
           promoState.code = result.code; promoState.result = result; syncPromoToUrl(); renderPrice();
           setPromoMsg("ok", `${result.code} applied - you save ${formatMoney(result.discountAmount)}. New total: ${formatMoney(result.finalAmount)}.`);
@@ -425,15 +375,6 @@
           if (options.silent) { promoState.code = ""; promoState.result = null; syncPromoToUrl(); renderPrice(); setPromoMsg("", ""); return; }
           setPromoMsg("err", err.message || "Could not validate this code.");
         }
-      }
-
-      if (addonToggle) {
-        addonToggle.addEventListener("change", () => {
-          renderPrice();
-          const msg = document.getElementById("whopMsg");
-          if (addonToggle.checked) { if (msg) { msg.className = "promo-msg err"; msg.textContent = "The enrichment add-on isn't available through this checkout link yet. Uncheck it to continue with your plan, or contact support for help."; } }
-          else { if (msg) { msg.className = "promo-msg hidden"; msg.textContent = ""; } }
-        });
       }
 
       const promoInput = document.getElementById("promoInput");
@@ -455,102 +396,138 @@
 
       const wa = document.getElementById("whatsappBtn");
       if (wa) wa.href = supportWhatsappUrl();
-      window.copyText = async function(text) { try { await navigator.clipboard.writeText(text); alert("Copied"); } catch { prompt("Copy manually:", text); } };
+      window.copyText = async function (text) {
+        try { await navigator.clipboard.writeText(text); alert("Copied"); }
+        catch (err) { prompt("Copy manually:", text); }
+      };
 
       const box = document.getElementById("statusBox");
+      const payBtn = document.getElementById("whopPayBtn");
+      const whopMsg = document.getElementById("whopMsg");
+
+      function setWhopMsg(kind, text) {
+        if (!whopMsg) return;
+        if (!text) { whopMsg.className = "promo-msg hidden"; whopMsg.textContent = ""; return; }
+        whopMsg.className = "promo-msg " + (kind || "");
+        whopMsg.textContent = text;
+      }
+
       function authRedirect() {
-        window.location.href = `/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}${promoState.code ? `&promo=${encodeURIComponent(promoState.code)}` : ""}${addonOn() ? "&addon=enrichment" : ""}`;
+        window.location.href = `/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(billing)}${promoState.code ? `&promo=${encodeURIComponent(promoState.code)}` : ""}`;
       }
 
       async function waitForPlanActivation() {
         if (box) { box.className = "notice warn"; box.textContent = "Payment received. Activating your plan..."; }
         for (let i = 0; i < 20; i++) {
-          await new Promise(r => setTimeout(r, 3000));
+          await new Promise((r) => setTimeout(r, 3000));
           try {
             const res = await fetch("/api/auth/me", { credentials: "same-origin" });
             const data = await res.json().catch(() => null);
-            const effective = String(data?.user?.plan?.id || data?.user?.planId || "").toLowerCase();
-            if (data?.user && (effective === basePlanId || (data.user.role === "admin"))) {
-              window.location.href = data.user.role === "admin" ? "/admin" : "/app";
+            const user = data && data.user;
+            if (!user) continue;
+            const effective = String((data.plan && data.plan.id) || user.plan || user.planId || "free").toLowerCase();
+            if (user.role === "admin" || effective === basePlanId || effective.startsWith(basePlanId)) {
+              window.location.href = user.role === "admin" ? "/admin" : "/app";
               return;
             }
-          } catch {}
+          } catch (err) { /* keep polling */ }
         }
-        if (box) { box.className = "notice warn"; box.innerHTML = `<strong>Payment received.</strong> Your plan is being activated. If this takes more than a minute, <a href="/app" style="color:inherit;font-weight:700">open your dashboard</a> or contact support.`; }
+        if (box) {
+          box.className = "notice warn";
+          box.innerHTML = `<strong>Payment received.</strong> Your plan is being activated. If this takes more than a minute, <a href="/app" style="color:inherit;font-weight:700">open your dashboard</a> or contact support.`;
+        }
       }
 
+      async function startWhopCheckout() {
+        if (!payBtn) return;
+        payBtn.disabled = true;
+        const original = payBtn.textContent;
+        payBtn.textContent = "Opening secure checkout...";
+        setWhopMsg("", "Creating your secure checkout link...");
+        try {
+          const r = await fetch(`/api/billing/whop-checkout?plan=${encodeURIComponent(basePlanId)}&cycle=${encodeURIComponent(billing)}`, { credentials: "same-origin" });
+          const j = await r.json().catch(() => null);
+          if (!r.ok || !j || !j.url) throw new Error((j && (j.error || j.reason)) || "Could not create checkout link.");
+          setWhopMsg("ok", "Redirecting you to secure checkout...");
+          window.location.href = j.url;
+        } catch (err) {
+          console.error("Whop checkout failed:", err);
+          setWhopMsg("err", err.message || "Could not open checkout. Please try again or contact support.");
+          payBtn.disabled = false;
+          payBtn.textContent = original || "Continue to secure checkout";
+        }
+      }
+
+      let user = null;
       try {
         const res = await fetch("/api/auth/me", { credentials: "same-origin" });
         const data = await res.json().catch(() => null);
-        const user = data && data.user;
-
-        if (!user) {
-          box.className = "notice warn";
-          box.innerHTML = `<strong>Step 1:</strong> Sign up or log in first so we can activate the right account. <a href="/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}" style="color:inherit;font-weight:700">Continue to sign up</a>`;
-          const btn = document.getElementById("whopPayBtn");
-          if (btn) btn.addEventListener("click", authRedirect);
-          renderPrice();
-          return;
-        }
-
-        myEmail = user.email || "";
-        const currentPlan = String(user.plan && user.plan.id ? user.plan.id : "free").toLowerCase();
-        const isPaid = ["starter","pro","agency","starter3","starter6","pro3","pro6","agency3","agency6"].includes(currentPlan);
-        const cameBack = params.get("paid") === "1" || params.get("checkout") === "success";
-        if (cameBack && !(isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId)))) { waitForPlanActivation(); }
-
-        if (isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId))) {
-          box.className = "notice ok";
-          box.innerHTML = `<strong>${escapeHtml(plan.name)} is active on this account.</strong> You can go straight to your dashboard.`;
-          const btn = document.getElementById("whopPayBtn");
-          if (btn) { btn.textContent = "Go to dashboard"; btn.addEventListener("click", () => { window.location.href = "/app"; }); }
-        } else if (isPaid) {
-          box.className = "notice warn";
-          box.innerHTML = `Your account is currently on <strong>${escapeHtml(String(currentPlan))}</strong>. You can switch to <strong>${escapeHtml(plan.name)}</strong> (${escapeHtml(cycle)}) by completing checkout below.`;
-        } else {
-          box.className = "notice warn";
-          box.innerHTML = `You're logged in as <strong>${escapeHtml(myEmail)}</strong>. Complete secure checkout to activate <strong>${escapeHtml(plan.name)}</strong> (${escapeHtml(cycle)}).`;
-        }
-
-        const btn = document.getElementById("whopPayBtn");
-        if (btn && !(isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId)))) {
-          btn.addEventListener("click", async () => {
-            if (addonOn()) {
-              const msg = document.getElementById("whopMsg");
-              if (msg) { msg.className = "promo-msg err"; msg.textContent = "The enrichment add-on isn't available through this checkout link yet. Uncheck it to continue with your plan, or contact support."; }
-              return;
-            }
-            btn.disabled = true; btn.textContent = "Opening secure checkout...";
-            const msg = document.getElementById("whopMsg");
-            if (msg) { msg.className = "promo-msg"; msg.textContent = "Creating your secure checkout link..."; }
-            try {
-              const r = await fetch(`/api/billing/whop-checkout?plan=${encodeURIComponent(basePlanId)}&cycle=${encodeURIComponent(cycle)}`, { credentials: "same-origin" });
-              const j = await r.json().catch(() => null);
-              if (!r.ok || !j || !j.url) throw new Error((j && (j.error || j.reason)) || "Could not create checkout link.");
-              if (msg) { msg.className = "promo-msg ok"; msg.textContent = "Redirecting you to secure checkout..."; }
-              window.location.href = j.url;
-            } catch (err) {
-              console.error("Whop checkout failed:", err);
-              if (msg) { msg.className = "promo-msg err"; msg.textContent = err.message || "Could not open checkout. Please try again or contact support."; }
-              btn.disabled = false; btn.textContent = "Continue to secure checkout";
-            }
-          });
+        user = data && data.user;
+        if (user) {
+          myEmail = user.email || "";
         }
       } catch (err) {
-        console.error(err);
-        box.className = "notice warn";
-        box.innerHTML = `We couldn't confirm your login status. <a href="/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(cycle)}" style="color:inherit;font-weight:700">Log in</a> and then complete checkout.`;
-        const btn = document.getElementById("whopPayBtn");
-        if (btn) btn.addEventListener("click", authRedirect);
+        console.error("session check:", err);
       }
 
+      if (!user) {
+        if (box) {
+          box.className = "notice warn";
+          box.innerHTML = `<strong>Step 1:</strong> Sign up or log in first so we can activate the right account. <a href="/auth?plan=${encodeURIComponent(planId)}&billing=${encodeURIComponent(billing)}" style="color:inherit;font-weight:700">Continue to sign up</a>`;
+        }
+        if (payBtn) {
+          payBtn.textContent = "Continue to sign up";
+          payBtn.addEventListener("click", authRedirect);
+        }
+        renderPrice();
+        return;
+      }
+
+      const currentPlan = String(user.plan || user.planId || "free").toLowerCase();
+      const paidPlans = ["starter", "pro", "agency", "starter3", "starter6", "pro3", "pro6", "agency3", "agency6"];
+      const isPaid = paidPlans.includes(currentPlan);
+      const onThisPlan = isPaid && (currentPlan === basePlanId || currentPlan.startsWith(basePlanId));
+      const cameBack = params.get("paid") === "1" || params.get("checkout") === "success";
+
+      if (cameBack && !onThisPlan) {
+        await waitForPlanActivation();
+        return;
+      }
+
+      if (onThisPlan) {
+        if (box) {
+          box.className = "notice ok";
+          box.innerHTML = `<strong>${escapeHtml(plan.name)} is active on this account.</strong> You can go straight to your dashboard.`;
+        }
+        if (payBtn) {
+          payBtn.textContent = "Go to dashboard";
+          payBtn.addEventListener("click", () => { window.location.href = "/app"; });
+        }
+        renderPrice();
+        return;
+      }
+
+      if (box) {
+        box.className = "notice warn";
+        if (isPaid) {
+          box.innerHTML = `Your account is currently on <strong>${escapeHtml(currentPlan)}</strong>. You can switch to <strong>${escapeHtml(plan.name)}</strong> (${escapeHtml(billing)}) by completing checkout below.`;
+        } else {
+          box.innerHTML = `You're logged in as <strong>${escapeHtml(myEmail)}</strong>. Complete secure checkout to activate <strong>${escapeHtml(plan.name)}</strong> (${escapeHtml(billing)}).`;
+        }
+      }
+      if (payBtn) payBtn.addEventListener("click", startWhopCheckout);
       renderPrice();
     }
 
     loadConfig().catch((err) => {
       console.error(err);
       const box = document.getElementById("statusBox");
-      if (box) { box.className = "notice err"; box.textContent = "Could not load this checkout page. Please refresh."; }
+      if (box) {
+        box.className = "notice err";
+        box.textContent = "Could not load this checkout page. Please refresh the page.";
+      }
+      const btn = document.getElementById("whopPayBtn");
+      if (btn) btn.disabled = true;
     });
   </script>
   <div class="wa-widget">

@@ -209,15 +209,15 @@ export function getPlanPrice(planId, billing = "monthly") {
 */
 const PLAN_DESCRIPTIONS = {
   free: "Start free with 10 one-time lead credits.",
-  starter: "For freelancers and agencies - 150 leads a day.",
-  starter3: "3-month starter plan - 150 leads a day. (5% discount)",
-  starter6: "6-month starter plan - 150 leads a day. (10% discount)",
-  pro: "For growing teams - 500 leads a day.",
-  pro3: "3-month pro plan - 500 leads a day. (5% discount)",
-  pro6: "6-month pro plan - 500 leads a day. (10% discount)",
-  agency: "For agencies and multiple client books - 1000 leads a day.",
-  agency3: "3-month agency plan - 1000 leads a day. (5% discount)",
-  agency6: "6-month agency plan - 1000 leads a day. (10% discount)"
+  starter: "For freelancers and agencies - 150 leads a day. Enrichment included.",
+  starter3: "3-month starter plan - 150 leads a day. (5% discount). Enrichment included.",
+  starter6: "6-month starter plan - 150 leads a day. (10% discount). Enrichment included.",
+  pro: "For growing teams - 500 leads a day. Enrichment included.",
+  pro3: "3-month pro plan - 500 leads a day. (5% discount). Enrichment included.",
+  pro6: "6-month pro plan - 500 leads a day. (10% discount). Enrichment included.",
+  agency: "For agencies and multiple client books - 1000 leads a day. Enrichment included.",
+  agency3: "3-month agency plan - 1000 leads a day. (5% discount). Enrichment included.",
+  agency6: "6-month agency plan - 1000 leads a day. (10% discount). Enrichment included."
 };
 
 export const PLAN_CYCLES = {
